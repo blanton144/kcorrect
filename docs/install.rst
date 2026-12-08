@@ -12,6 +12,12 @@ can be installed with ``pip``:
 
    pip install kcorrect
 
+Versions ``5.1.9`` and later can be installed from conda-forge:
+
+.. code-block:: python
+
+   conda install conda-forge::kcorrect
+
 Alternatively, the software can be found `on GitHub
 <https://github.com/blanton144/kcorrect>`_, and cloned and installed
 by hand from there.
