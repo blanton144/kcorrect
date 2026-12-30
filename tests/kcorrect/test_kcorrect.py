@@ -490,3 +490,18 @@ def test_derived_responses_out_length():
     assert derived['mtol'].shape == (2, 2)
 
     return
+
+
+def test_derived_no_solar_magnitude():
+    """Test derived() when an output band has solar_magnitude=None"""
+    kc = kcorrect.kcorrect.Kcorrect(responses=UGRIZ,
+                                    responses_out=['sdss_r0', 'herschel_spire_250'],
+                                    responses_map=['sdss_r0', 'sdss_z0'],
+                                    redshift_range=[0., 0.3], nredshift=100)
+    coeffs = kc.fit_coeffs(redshift=0.0826, maggies=UGRIZ_MAGGIES,
+                           ivar=UGRIZ_IVAR)
+    derived = kc.derived(redshift=0.0826, coeffs=coeffs)
+    assert np.all(np.isfinite(derived['mtol']))
+    assert derived['mtol'][1] > 0.
+
+    return

@@ -300,7 +300,11 @@ class Kcorrect(kcorrect.fitter.Fitter):
                                               band_shift=band_shift)
 
         for ir, response in enumerate(self.responses_out):
-            solar = 10.**(- 0.4 * (f[response].solar_magnitude + dm))
+            if(f[response].solar_magnitude is None):
+                solar_maggies = 1.
+            else:
+                solar_maggies = 10.**(- 0.4 * f[response].solar_magnitude)
+            solar = solar_maggies * 10.**(- 0.4 * dm)
             rmaggies_solar[..., ir] = rmaggies_solar[..., ir] / solar
 
         mtol = np.zeros(rmaggies_solar.shape, dtype=np.float32)
