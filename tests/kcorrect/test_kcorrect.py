@@ -475,3 +475,18 @@ def test_derived_distance():
         assert np.allclose(derived[key], derived_distance[key], rtol=1.e-4)
 
     return
+
+
+def test_derived_responses_out_length():
+    """Test array derived() when responses_out differs in length from responses"""
+    kc = kcorrect.kcorrect.Kcorrect(responses=UGRIZ,
+                                    responses_out=['sdss_g0', 'sdss_r0'],
+                                    responses_map=['sdss_g0', 'sdss_r0'],
+                                    redshift_range=[0., 0.3], nredshift=100)
+    redshift = np.array([0.0826, 0.1])
+    coeffs = kc.fit_coeffs(redshift=redshift, maggies=[UGRIZ_MAGGIES] * 2,
+                           ivar=[UGRIZ_IVAR] * 2)
+    derived = kc.derived(redshift=redshift, coeffs=coeffs)
+    assert derived['mtol'].shape == (2, 2)
+
+    return
