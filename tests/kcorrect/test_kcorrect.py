@@ -446,3 +446,15 @@ def test_absmag_reconstruct_values():
         assert np.allclose(absmag, reconstruct, atol=1.e-4)
 
     return
+
+
+def test_absmag_zero_coeffs():
+    """Test absmags when the SED fit is zero"""
+    kc = kcorrect.kcorrect.Kcorrect(responses=UGRIZ, redshift_range=[0., 0.3],
+                                    nredshift=100)
+    absmag, limit = kc.absmag(redshift=0.1, maggies=UGRIZ_MAGGIES,
+                              ivar=UGRIZ_IVAR, coeffs=np.zeros(5), limit=True)
+    assert np.all(absmag == - 9999.)
+    assert np.all(limit == - 9999.)
+
+    return

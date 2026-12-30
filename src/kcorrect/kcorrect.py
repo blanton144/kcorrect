@@ -578,6 +578,10 @@ class Kcorrect(kcorrect.fitter.Fitter):
 
         absmag[bd] = - 9999.
 
+        # There is no K-correction if all coefficients are zero
+        zero = coeffs.sum(axis=-1) <= 0.
+        absmag[zero, ...] = - 9999.
+
         if(reconstruct):
             # Rest-frame maggies in output bands (i.e. no K-correction needed)
             omaggies = self.reconstruct_out(redshift=0. * redshift, coeffs=coeffs,
@@ -606,6 +610,7 @@ class Kcorrect(kcorrect.fitter.Fitter):
             else:
                 absmag_limit[gd] = lmags[gd] - dm - k[gd]
             absmag_limit[bd] = - 9999.
+            absmag_limit[zero, ...] = - 9999.
 
         return_list = [absmag]
         if(reconstruct):
