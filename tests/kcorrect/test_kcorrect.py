@@ -458,3 +458,20 @@ def test_absmag_zero_coeffs():
     assert np.all(limit == - 9999.)
 
     return
+
+
+def test_derived_distance():
+    """Test derived() when luminosity distance is passed explicitly"""
+    kc = kcorrect.kcorrect.Kcorrect(responses=UGRIZ,
+                                    redshift_range=[0., 0.3], nredshift=100)
+    redshift = np.array([0.0826, 0.1])
+    coeffs = kc.fit_coeffs(redshift=redshift, maggies=[UGRIZ_MAGGIES] * 2,
+                           ivar=[UGRIZ_IVAR] * 2)
+    derived = kc.derived(redshift=redshift, coeffs=coeffs)
+    distance = kc.cosmo.luminosity_distance(redshift).to_value('Mpc')
+    derived_distance = kc.derived(redshift=redshift, coeffs=coeffs,
+                                  distance=distance)
+    for key in derived:
+        assert np.allclose(derived[key], derived_distance[key], rtol=1.e-4)
+
+    return
