@@ -123,3 +123,30 @@ def test_solar_magnitudes():
     assert np.abs(f['twomass_Ks'].solar_magnitude - 5.13359) < 1.e-4
 
     return
+
+
+def test_nonzero_edges():
+    """Test responses which do not go to zero at their limits"""
+    wave = np.linspace(5000., 6000., 101)
+    r = kcorrect.response.Response(wave=wave, response=np.ones(101))
+
+    # Analytic result for flat response is the geometric mean of the limits
+    assert np.abs(r.lambda_eff - np.sqrt(5000. * 6000.)) < 1.
+
+    # Spectrum that only covers the bandpass; analytic answer for
+    # flux = AB * (wave / 5500)**2
+    flux = kcorrect.utils.sed_ab(wave) * (wave / 5500.)**2
+    maggies = r.project(wave=wave, flux=flux)
+    expected = (6000.**2 - 5000.**2) / 2. / 5500.**2 / np.log(6000. / 5000.)
+    assert np.abs(maggies / expected - 1.) < 1.e-4
+
+    return
+
+
+def test_lambda_eff_within_band():
+    """Test effective wavelength of a tabulated response with nonzero edge"""
+    f = kcorrect.response.ResponseDict()
+    f.load_response('cfht_megacam_z')
+    assert np.abs(f['cfht_megacam_z'].lambda_eff - 8820.) < 5.
+
+    return
