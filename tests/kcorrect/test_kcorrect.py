@@ -420,3 +420,29 @@ def test_gst_kcorrect():
     assert k.shape[1] == 10
 
     return
+
+
+UGRIZ = ['sdss_u0', 'sdss_g0', 'sdss_r0', 'sdss_i0', 'sdss_z0']
+UGRIZ_MAGGIES = [27.26e-9, 73.98e-9, 132.56e-9, 198.52e-9, 238.05e-9]
+UGRIZ_IVAR = [1.528e+18, 5.23e+18, 2.429e+18, 1.042e+18, 0.1653e+18]
+
+
+def test_absmag_reconstruct_values():
+    """Test reconstructed absmags against rest-frame reconstructed maggies"""
+    kc = kcorrect.kcorrect.Kcorrect(responses=UGRIZ,
+                                    responses_out=['bessell_B', 'bessell_V'],
+                                    responses_map=['sdss_g0', 'sdss_r0'],
+                                    redshift_range=[0., 0.3], nredshift=100)
+    redshift = 0.0826
+    coeffs = kc.fit_coeffs(redshift=redshift, maggies=UGRIZ_MAGGIES,
+                           ivar=UGRIZ_IVAR)
+
+    # Should not matter if we use the model maggies as "data"
+    maggies = kc.reconstruct(redshift=redshift, coeffs=coeffs)
+    for band_shift in [0., 0.1]:
+        absmag, reconstruct = kc.absmag(redshift=redshift, maggies=maggies,
+                                        ivar=UGRIZ_IVAR, coeffs=coeffs,
+                                        band_shift=band_shift, reconstruct=True)
+        assert np.allclose(absmag, reconstruct, atol=1.e-4)
+
+    return
