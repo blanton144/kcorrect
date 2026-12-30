@@ -165,3 +165,26 @@ def test_narrow_response():
     assert maggies == 0.
 
     return
+
+
+def test_infrared_vega2ab_and_solar():
+    """Test mid-infrared Vega offsets and solar magnitudes"""
+    f = kcorrect.response.ResponseDict()
+
+    # WISE Vega-to-AB offsets (m_AB = m_Vega + delta_m) from the WISE All-Sky
+    # Data Release Explanatory Supplement (Cutri et al. 2012), Section IV.4.h.i,
+    # Table 3 (cf. Jarrett et al. 2011, ApJ, 735, 112)
+    for response, vega2ab in zip(['wise_w1', 'wise_w2', 'wise_w3', 'wise_w4'],
+                                 [2.699, 3.339, 5.174, 6.620]):
+        f.load_response(response)
+        assert np.abs(f[response].vega2ab - vega2ab) < 0.05
+
+    # In the Rayleigh-Jeans regime AB magnitude goes as 5 log10(wavelength)
+    for response in ['jwst_f1500w', 'wise_w4', 'iras_60', 'herschel_pacs_100']:
+        f.load_response(response)
+        offset = (f[response].solar_magnitude - f['wise_w3'].solar_magnitude -
+                  5. * np.log10(f[response].lambda_eff /
+                                f['wise_w3'].lambda_eff))
+        assert np.abs(offset) < 0.12
+
+    return

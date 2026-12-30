@@ -77,6 +77,58 @@ def all_responses(response_dir=os.path.join(kcorrect.KCORRECT_DIR, 'data',
     return(responses)
 
 
+def _fill_infrared(wave=None, flux=None, wavemin=25000., ratio=1.01):
+    """Fill in the sparse infrared sampling of a Basel stellar spectrum
+
+    Parameters
+    ----------
+
+    wave : ndarray of np.float32
+        [nwave] wavelength grid in Angstroms
+
+    flux : ndarray of np.float32
+        [1, nwave] flux in erg/cm^2/s/A
+
+    wavemin : float
+        only fill in at wavelengths larger than this (Angstroms)
+
+    ratio : float
+        largest ratio allowed between successive wavelengths
+
+    Returns
+    -------
+
+    wave : ndarray of np.float32
+        [nwave_new] wavelength grid in Angstroms
+
+    flux : ndarray of np.float32
+        [1, nwave_new] flux in erg/cm^2/s/A
+
+    Notes
+    -----
+
+    The Basel models jump from 10 to 20 to 40 microns (and so on to 160
+    microns), where the flux drops as about wave^-4. A cubic interpolation
+    across those gaps oscillates by large factors, so add samples
+    using a power law between each pair of points.
+"""
+    new_wave = [wave[:1]]
+    for low, high in zip(wave[:-1], wave[1:]):
+        if((low >= wavemin) & (high / low > ratio)):
+            nfill = int(np.ceil(np.log(high / low) / np.log(ratio)))
+            new_wave.append(np.geomspace(low, high, nfill + 1)[1:-1])
+        new_wave.append(np.array([high]))
+    new_wave = np.unique(np.float32(np.concatenate(new_wave)))
+
+    new_flux = np.interp(new_wave, wave, flux[0, :])
+    infrared = new_wave >= wavemin
+    new_flux[infrared] = np.exp(np.interp(np.log(new_wave[infrared]),
+                                          np.log(wave[wave >= wavemin]),
+                                          np.log(flux[0, wave >= wavemin])))
+
+    return(new_wave, np.float32(new_flux).reshape(1, len(new_wave)))
+
+
 # Class to define a singleton
 class ResponseDictSingleton(type):
     _instances = {}
@@ -508,6 +560,7 @@ class Response(object):
             for unit in range(flux.shape[0]):
                 flux[unit, :] = np.pi * 4. * flux * cspeed / wave**2
                 flux = flux * (radius / (10. * pctocm))**2
+            wave, flux = _fill_infrared(wave=wave, flux=flux)
             self.solar_sed = kcorrect.template.SED(wave=wave, flux=flux)
             self.solar_sed.info = info
 
@@ -545,6 +598,7 @@ class Response(object):
             for unit in range(flux.shape[0]):
                 flux[unit, :] = np.pi * 4. * flux * cspeed / wave**2
                 flux = flux * (radius / (dvega * pctocm))**2
+            wave, flux = _fill_infrared(wave=wave, flux=flux)
             self.vega_sed = kcorrect.template.SED(wave=wave, flux=flux)
             self.vega_sed.info = info
 
