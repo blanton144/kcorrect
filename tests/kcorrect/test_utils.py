@@ -22,3 +22,19 @@ def test_sdss_asinh_to_maggies_extinction():
                        0.4 * np.log(10.) * mag_err, rtol=1.e-3)
 
     return
+
+
+def test_sdss_asinh_to_maggies_missing():
+    """Test handling of missing values"""
+    mag = np.array([- 9999., 18., 17.5, 17., 16.8])
+    mag_err = np.array([- 9999., 0.02, 0., 0.02, 0.03])
+    maggies, ivar = kcorrect.utils.sdss_asinh_to_maggies(mag=mag, mag_err=mag_err)
+    assert np.all(np.isfinite(maggies))
+    assert np.all(np.isfinite(ivar))
+    assert np.all((ivar == 0.) == [True, False, True, False, False])
+
+    maggies_only = kcorrect.utils.sdss_asinh_to_maggies(mag=mag)
+    assert np.all(np.isfinite(maggies_only))
+    assert maggies_only[0] == 0.
+
+    return

@@ -272,6 +272,9 @@ def sdss_asinh_to_maggies(mag=None, mag_err=None, extinction=None):
     Does not apply AB corrections.
 
     If mag_err is None on input, only maggies is returned.
+
+    Where mag is -9999 or mag_err is not positive (as for missing values in
+    SDSS catalogs), maggies and ivar are set to zero.
 """
     mag = np.float32(mag)
 
@@ -300,6 +303,9 @@ def sdss_asinh_to_maggies(mag=None, mag_err=None, extinction=None):
                                                   * mag[..., k]))
         maggies[..., k] = (maggies[..., k] * 10.**(0.4 * extinction[..., k]))
 
+    bad_mag = (mag == - 9999.) | (~ np.isfinite(mag))
+    maggies[bad_mag] = 0.
+
     if(mag_err is not None):
         maggies_ivar = np.zeros(mag.shape, dtype=np.float32)
         for k in np.arange(5, dtype=int):
@@ -309,6 +315,11 @@ def sdss_asinh_to_maggies(mag=None, mag_err=None, extinction=None):
                            0.4 * np.log(10.) * mag_err[..., k])
             maggies_err = maggies_err * 10.**(0.4 * extinction[..., k])
             maggies_ivar[..., k] = 1. / maggies_err**2
+
+        # Bad or missing values (SDSS uses -9999 or -1000) get zero weight
+        bad = bad_mag | (mag_err <= 0.) | (~ np.isfinite(mag_err))
+        maggies[bad] = 0.
+        maggies_ivar[bad] = 0.
 
     if(mag_err is None):
         return(maggies)
