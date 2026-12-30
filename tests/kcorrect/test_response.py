@@ -188,3 +188,17 @@ def test_infrared_vega2ab_and_solar():
         assert np.abs(offset) < 0.12
 
     return
+
+
+def test_all_responses_dir(tmp_path):
+    """Test validity check for a user-specified directory"""
+    default = os.path.join(kcorrect.KCORRECT_DIR, 'data', 'responses')
+    with open(os.path.join(default, 'sdss_r0.dat')) as fp:
+        (tmp_path / 'myfilter.dat').write_text(fp.read())
+    (tmp_path / 'sdss_g0.dat').write_text('not a response\n')
+
+    responses = kcorrect.response.all_responses(response_dir=str(tmp_path),
+                                                check_validity=True)
+    assert responses == ['myfilter']
+
+    return

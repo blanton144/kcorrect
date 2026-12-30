@@ -54,10 +54,13 @@ def all_responses(response_dir=os.path.join(kcorrect.KCORRECT_DIR, 'data',
     there is no guarantee that the response files in the specified
     directory are valid!
 
-    If check_validity is True, the responses are also loaded into the
-    ResponseDict() singleton.
+    If check_validity is True, and response_dir is the default directory,
+    the responses are also loaded into the ResponseDict() singleton.
 """
     rdir = os.path.join(response_dir)
+    default_dir = (os.path.abspath(rdir) ==
+                   os.path.abspath(os.path.join(kcorrect.KCORRECT_DIR,
+                                                'data', 'responses')))
     files = os.listdir(rdir)
     responses = []
     f = ResponseDict()
@@ -69,8 +72,10 @@ def all_responses(response_dir=os.path.join(kcorrect.KCORRECT_DIR, 'data',
                 valid = True
                 if(check_validity):
                     try:
-                        f.load_response(response)
-                    except:
+                        Response(filename=os.path.abspath(os.path.join(rdir, filename)))
+                        if(default_dir):
+                            f.load_response(response)
+                    except Exception:
                         valid = False
                 if(valid):
                     responses.append(response)
