@@ -79,3 +79,31 @@ def test_fitter_nointerp():
     assert np.max(np.abs((fitspec[inz] - fitspec_nointerp[inz]) / fitspec[inz])) < 1.e-6
     assert np.max(np.abs(fitmaggies - fitmaggies_nointerp) < 1.e-6)
     return
+
+
+def test_fitter_missing_bands():
+    """Test a single band, and NaNs in bands with zero weight"""
+    filename = os.path.join(kcorrect.KCORRECT_DIR, 'data', 'templates',
+                            'kcorrect-default-v4.fits')
+    template = kcorrect.template.Template(filename=filename, interpolate=True)
+    fitter = kcorrect.fitter.Fitter(responses=['sdss_r0'], templates=template,
+                                    redshift_range=[0., 0.3], nredshift=10)
+    fitter.set_Amatrix()
+    coeffs = fitter.fit_coeffs(redshift=0.1, maggies=[1.e-8], ivar=[1.e+18])
+    assert np.allclose(fitter.reconstruct(redshift=0.1, coeffs=coeffs), 1.e-8,
+                       atol=1.e-12)
+    coeffs, coeffs_mc, maggies_mc = fitter.fit_coeffs(redshift=0.1, maggies=[1.e-8],
+                                                      ivar=[1.e+18], mc=3)
+    assert maggies_mc.shape == (1, 3)
+
+    fitter = kcorrect.fitter.Fitter(responses=['sdss_g0', 'sdss_r0'],
+                                    templates=template,
+                                    redshift_range=[0., 0.3], nredshift=10)
+    fitter.set_Amatrix()
+    coeffs = fitter.fit_coeffs(redshift=0.1, maggies=[np.nan, 1.e-8],
+                               ivar=[0., 1.e+18])
+    expected = fitter.fit_coeffs(redshift=0.1, maggies=[0., 1.e-8],
+                                 ivar=[0., 1.e+18])
+    assert np.all(coeffs == expected)
+
+    return
