@@ -232,7 +232,7 @@ class Fitter(object):
             return(coeffs, coeffs_mc, maggies_mc)
 
     def _process_inputs(self, redshift=None, maggies=None, ivar=None,
-                        coeffs=None):
+                        coeffs=None, ab=False):
         """Returns whether input should be an array, and casts everything right
 
         Parameters
@@ -249,6 +249,9 @@ class Fitter(object):
 
         coeffs : a quantity or ndarray, or None
             input coeffs
+
+        ab : bool
+            if True, input maggies and ivar are already AB (do not call to_ab())
 
         Returns
         -------
@@ -342,7 +345,7 @@ class Fitter(object):
                 if(coeffs.shape[0] != self.templates.nsed):
                     raise ValueError("ivar must have values for each band")
 
-        if(self.abcorrect):
+        if(self.abcorrect & (not ab)):
             if(maggies is not None):
                 if(ivar is not None):
                     maggies, ivar = self.to_ab(maggies=maggies, ivar=ivar)

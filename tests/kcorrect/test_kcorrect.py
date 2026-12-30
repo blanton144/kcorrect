@@ -561,3 +561,17 @@ def test_to_ab_responses():
     assert np.allclose(ab_ivar, abfac**-2)
 
     return
+
+
+def test_absmag_mc_abcorrect():
+    """Test that the AB correction is only applied once in the Monte Carlo"""
+    kc = kcorrect.kcorrect.KcorrectSDSS(redshift_range=[0., 0.3], nredshift=100)
+    ivar = np.array(UGRIZ_IVAR) * 1.e+8
+    (coeffs, coeffs_mc,
+     maggies_mc) = kc.fit_coeffs(redshift=0.1, maggies=UGRIZ_MAGGIES, ivar=ivar, mc=3)
+    absmag = kc.absmag(redshift=0.1, maggies=UGRIZ_MAGGIES, ivar=ivar, coeffs=coeffs)
+    absmag_mc = kc.absmag_mc(redshift=0.1, maggies_mc=maggies_mc, ivar=ivar,
+                             coeffs_mc=coeffs_mc)
+    assert np.allclose(absmag_mc.mean(axis=-1), absmag, atol=1.e-3)
+
+    return

@@ -537,7 +537,7 @@ class Kcorrect(kcorrect.fitter.Fitter):
 
     def absmag(self, maggies=None, ivar=None, redshift=None, coeffs=None,
                band_shift=0., distance=None, reconstruct=False, limit=False,
-               kcorrect=False):
+               kcorrect=False, ab=False):
         """Return absolute magnitude in output bands
 
         Parameters
@@ -569,6 +569,10 @@ class Kcorrect(kcorrect.fitter.Fitter):
 
         kcorrect : bool
             if set, return kcorrect
+
+        ab : bool
+            if set, maggies and ivar are already AB, so do not call to_ab()
+            on them even if abcorrect is True
 
         Returns
         -------
@@ -614,7 +618,7 @@ class Kcorrect(kcorrect.fitter.Fitter):
 """
         (array, n, redshift, maggies, ivar,
          coeffs) = self._process_inputs(redshift=redshift, maggies=maggies,
-                                        ivar=ivar, coeffs=coeffs)
+                                        ivar=ivar, coeffs=coeffs, ab=ab)
 
         if(distance is not None):
             (array, n, distance, d1, d2,
@@ -741,6 +745,9 @@ class Kcorrect(kcorrect.fitter.Fitter):
         -----
 
         Relies on multiple calls to kcorrect.kcorrect.Kcorrect.absmag() method.
+
+        maggies_mc should be as returned by fit_coeffs(), which means that they
+        are already AB maggies; to_ab() is not called on them again.
 """
         mc = coeffs_mc.shape[-1]
         absmag_mc = np.zeros(maggies_mc.shape, dtype=np.float32)
@@ -751,7 +758,8 @@ class Kcorrect(kcorrect.fitter.Fitter):
         for imc in np.arange(mc, dtype=np.int32):
             out = self.absmag(redshift=redshift, maggies=maggies_mc[..., imc],
                               ivar=ivar, coeffs=coeffs_mc[..., imc], band_shift=band_shift,
-                              distance=distance, reconstruct=reconstruct, kcorrect=kcorrect)
+                              distance=distance, reconstruct=reconstruct, kcorrect=kcorrect,
+                              ab=True)
             if((reconstruct is False) & (kcorrect is False)):
                 absmag_mc[..., imc] = out
             else:
