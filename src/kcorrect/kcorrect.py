@@ -15,6 +15,7 @@ import numpy as np
 import kcorrect
 import kcorrect.fitter
 import kcorrect.template
+import kcorrect.utils
 
 
 class Kcorrect(kcorrect.fitter.Fitter):
@@ -1166,15 +1167,17 @@ class KcorrectGST(Kcorrect):
 
         fit_coeffs() and absmag() call this on their inputs if abcorrect is True.
 """
+        ab_maggies = np.array(maggies, dtype=np.float32)
         if(ivar is not None):
+            ab_ivar = np.array(ivar, dtype=np.float32)
             (smaggies,
-             sivar) = kcorrect.utils.sdss_ab_correct(maggies=maggies[..., 2:7],
-                                                     ivar=ivar[..., 2:7])
-            maggies[..., 2:7] = smaggies
-            ivar[..., 2:7] = sivar
-            return(maggies, ivar)
+             sivar) = kcorrect.utils.sdss_ab_correct(maggies=ab_maggies[..., 2:7],
+                                                     ivar=ab_ivar[..., 2:7])
+            ab_maggies[..., 2:7] = smaggies
+            ab_ivar[..., 2:7] = sivar
+            return(ab_maggies, ab_ivar)
         else:
-            smaggies = kcorrect.utils.sdss_ab_correct(maggies=maggies[..., 2:7],
-                                                      ivar=ivar[..., 2:7])
-            maggies[..., 2:7] = smaggies
-            return(maggies)
+            smaggies = kcorrect.utils.sdss_ab_correct(maggies=ab_maggies[..., 2:7],
+                                                      ivar=None)
+            ab_maggies[..., 2:7] = smaggies
+            return(ab_maggies)

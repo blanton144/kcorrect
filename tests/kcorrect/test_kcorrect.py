@@ -524,3 +524,19 @@ def test_derived_band_shift():
                        rtol=0.02)
 
     return
+
+
+def test_gst_to_ab_no_mutate():
+    """Test KcorrectGST.to_ab leaves input arrays unchanged and allows ivar=None"""
+    kc = kcorrect.kcorrect.KcorrectGST(redshift_range=[0., 0.3], nredshift=10,
+                                       abcorrect=True)
+    maggies = np.ones(10, dtype=np.float32)
+    ivar = np.ones(10, dtype=np.float32)
+    kc.fit_coeffs(redshift=0.1, maggies=maggies, ivar=ivar)
+    assert np.all(maggies == 1.)
+    assert np.all(ivar == 1.)
+    ab_maggies = kc.to_ab(maggies=maggies)
+    assert ab_maggies.shape == (10,)
+    assert np.all(maggies == 1.)
+
+    return
