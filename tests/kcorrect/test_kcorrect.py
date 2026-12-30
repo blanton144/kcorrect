@@ -505,3 +505,22 @@ def test_derived_no_solar_magnitude():
     assert derived['mtol'][1] > 0.
 
     return
+
+
+def test_derived_band_shift():
+    """Test derived() uses the shifted solar spectrum when band_shift != 0"""
+    kc = kcorrect.kcorrect.Kcorrect(responses=UGRIZ,
+                                    redshift_range=[0., 0.3], nredshift=100)
+    redshift = 0.0826
+    coeffs = kc.fit_coeffs(redshift=redshift, maggies=UGRIZ_MAGGIES,
+                           ivar=UGRIZ_IVAR)
+    # Solar absolute magnitudes in 0.1g and 0.1r (from kcorrect v4 docs)
+    derived = kc.derived(redshift=redshift, coeffs=coeffs, band_shift=0.1)
+    absmag = (- 2.5 * np.log10(kc.reconstruct_out(redshift=0., coeffs=coeffs,
+                                                  band_shift=0.1)) -
+              kc.cosmo.distmod(redshift).value)
+    luminosity = 10.**(- 0.4 * (absmag[1:3] - np.array([5.4336, 4.7554])))
+    assert np.allclose(derived['mtol'][1:3], derived['mremain'] / luminosity,
+                       rtol=0.02)
+
+    return

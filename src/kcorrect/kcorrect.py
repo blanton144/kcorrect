@@ -300,10 +300,21 @@ class Kcorrect(kcorrect.fitter.Fitter):
                                               band_shift=band_shift)
 
         for ir, response in enumerate(self.responses_out):
-            if(f[response].solar_magnitude is None):
-                solar_maggies = 1.
+            if(band_shift == 0.):
+                if(f[response].solar_magnitude is None):
+                    solar_maggies = 1.
+                else:
+                    solar_maggies = 10.**(- 0.4 * f[response].solar_magnitude)
             else:
-                solar_maggies = 10.**(- 0.4 * f[response].solar_magnitude)
+                # Use the Sun through the same shifted bandpass
+                solar_maggies = 0.
+                if(f[response].solar_sed is not None):
+                    sun = kcorrect.template.SED(wave=f[response].solar_sed.restframe_wave,
+                                                flux=f[response].solar_sed.restframe_flux)
+                    sun.set_redshift(redshift=band_shift)
+                    solar_maggies = f[response].project(sed=sun) / (1. + band_shift)
+                if(solar_maggies <= 0.):
+                    solar_maggies = 1.
             solar = solar_maggies * 10.**(- 0.4 * dm)
             rmaggies_solar[..., ir] = rmaggies_solar[..., ir] / solar
 
