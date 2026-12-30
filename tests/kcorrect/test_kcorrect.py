@@ -540,3 +540,24 @@ def test_gst_to_ab_no_mutate():
     assert np.all(maggies == 1.)
 
     return
+
+
+def test_to_ab_responses():
+    """Test that AB corrections follow the responses by name"""
+    abfac = 10.**(- 0.4 * np.array([-0.036, 0.012, 0.010, 0.028, 0.040]))
+    maggies = np.ones(5, dtype=np.float32)
+
+    kc = kcorrect.kcorrect.KcorrectSDSS(responses=['sdss_r0', 'sdss_g0'],
+                                        redshift_range=[0., 0.3], nredshift=10)
+    assert np.allclose(kc.to_ab(maggies=maggies[:2]), abfac[[2, 1]])
+
+    kc = kcorrect.kcorrect.KcorrectGST(responses=['galex_NUV'] + UGRIZ[1:],
+                                       redshift_range=[0., 0.3], nredshift=10,
+                                       abcorrect=True)
+    ivar = np.ones(5, dtype=np.float32)
+    abfac[0] = 1.
+    ab_maggies, ab_ivar = kc.to_ab(maggies=maggies, ivar=ivar)
+    assert np.allclose(ab_maggies, abfac)
+    assert np.allclose(ab_ivar, abfac**-2)
+
+    return

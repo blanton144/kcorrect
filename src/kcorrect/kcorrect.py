@@ -6,6 +6,7 @@
 
 
 import os
+import re
 
 import astropy.cosmology
 import astropy.io.fits as fits
@@ -16,6 +17,56 @@ import kcorrect
 import kcorrect.fitter
 import kcorrect.template
 import kcorrect.utils
+
+
+def _sdss_responses_to_ab(responses=None, maggies=None, ivar=None):
+    """Apply SDSS AB corrections to the SDSS ugriz responses in a list
+
+    Parameters
+    ----------
+
+    responses : list of str
+        [Nr] names of responses
+
+    maggies : ndarray of np.float32
+        [N, Nr] or [Nr] fluxes (not altered)
+
+    ivar : ndarray of np.float32
+        [N, Nr] or [Nr] inverse variances (optional, not altered)
+
+    Returns
+    -------
+
+    ab_maggies : ndarray of np.float32
+        fluxes converted to AB
+
+    ab_ivar : ndarray of np.float32
+        inverse variances converted to AB (if ivar input)
+
+    Notes
+    -----
+
+    SDSS responses are recognized by name (e.g. 'sdss_r0'), so they can
+    be in any order; other responses are left alone.
+"""
+    factors, inverse = kcorrect.utils.sdss_ab_correct(maggies=np.ones(5),
+                                                      ivar=np.ones(5))
+    ab_maggies = np.array(maggies, dtype=np.float32)
+    if(ivar is not None):
+        ab_ivar = np.array(ivar, dtype=np.float32)
+
+    for i, response in enumerate(responses):
+        m = re.match('^sdss_([ugriz])[0-9]$', response)
+        if(m is not None):
+            iband = 'ugriz'.index(m.group(1))
+            ab_maggies[..., i] = ab_maggies[..., i] * factors[iband]
+            if(ivar is not None):
+                ab_ivar[..., i] = ab_ivar[..., i] * inverse[iband]
+
+    if(ivar is not None):
+        return(ab_maggies, ab_ivar)
+    else:
+        return(ab_maggies)
 
 
 class Kcorrect(kcorrect.fitter.Fitter):
@@ -971,14 +1022,8 @@ class KcorrectSDSS(Kcorrect):
 
         fit_coeffs() and absmag() call this on their inputs if abcorrect is True.
 """
-        if(ivar is not None):
-            maggies, ivar = kcorrect.utils.sdss_ab_correct(maggies=maggies,
-                                                           ivar=ivar)
-            return(maggies, ivar)
-        else:
-            maggies = kcorrect.utils.sdss_ab_correct(maggies=maggies,
-                                                     ivar=ivar)
-            return(maggies)
+        return(_sdss_responses_to_ab(responses=self.responses,
+                                     maggies=maggies, ivar=ivar))
 
     def fit_coeffs_asinh(self, redshift=None, mag=None, mag_err=None,
                          extinction=None):
@@ -1167,17 +1212,5 @@ class KcorrectGST(Kcorrect):
 
         fit_coeffs() and absmag() call this on their inputs if abcorrect is True.
 """
-        ab_maggies = np.array(maggies, dtype=np.float32)
-        if(ivar is not None):
-            ab_ivar = np.array(ivar, dtype=np.float32)
-            (smaggies,
-             sivar) = kcorrect.utils.sdss_ab_correct(maggies=ab_maggies[..., 2:7],
-                                                     ivar=ab_ivar[..., 2:7])
-            ab_maggies[..., 2:7] = smaggies
-            ab_ivar[..., 2:7] = sivar
-            return(ab_maggies, ab_ivar)
-        else:
-            smaggies = kcorrect.utils.sdss_ab_correct(maggies=ab_maggies[..., 2:7],
-                                                      ivar=None)
-            ab_maggies[..., 2:7] = smaggies
-            return(ab_maggies)
+        return(_sdss_responses_to_ab(responses=self.responses,
+                                     maggies=maggies, ivar=ivar))
