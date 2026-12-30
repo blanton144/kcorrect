@@ -202,7 +202,8 @@ class Fitter(object):
             else:
                 coeffs_mc = np.zeros((self.templates.nsed, mc),
                                      dtype=np.float32)
-                return(default_zeros, coeffs_mc)
+                maggies_mc = np.zeros((len(maggies), mc), dtype=np.float32)
+                return(default_zeros, coeffs_mc, maggies_mc)
         b = maggies * inverr
 
         try:
@@ -423,10 +424,10 @@ class Fitter(object):
                                                                  ivar=np.squeeze(ivar),
                                                                  mc=mc)
             if(array):
-                coeffs = coeffs.reshape(1, len(coeffs))
+                coeffs = coeffs.reshape(1, self.templates.nsed)
                 if(mc > 0):
-                    coeffs_mc = coeffs_mc.reshape(1, len(coeffs), mc)
-                    maggies_mc = maggies_mc.reshape(1, len(maggies), mc)
+                    coeffs_mc = coeffs_mc.reshape(1, self.templates.nsed, mc)
+                    maggies_mc = maggies_mc.reshape(1, len(self.responses), mc)
 
             if(mc > 0):
                 return(coeffs, coeffs_mc, maggies_mc)

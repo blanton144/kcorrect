@@ -575,3 +575,19 @@ def test_absmag_mc_abcorrect():
     assert np.allclose(absmag_mc.mean(axis=-1), absmag, atol=1.e-3)
 
     return
+
+
+def test_fit_coeffs_mc_shapes():
+    """Test fit_coeffs(mc>0) for one-element arrays and out-of-range redshifts"""
+    kc = kcorrect.kcorrect.Kcorrect(responses=UGRIZ,
+                                    redshift_range=[0., 0.3], nredshift=100)
+
+    for redshift in [0.1, 0.5]:  # second is out of range
+        (coeffs, coeffs_mc,
+         maggies_mc) = kc.fit_coeffs(redshift=[redshift], maggies=[UGRIZ_MAGGIES],
+                                     ivar=[UGRIZ_IVAR], mc=3)
+        assert coeffs.shape == (1, 5)
+        assert coeffs_mc.shape == (1, 5, 3)
+        assert maggies_mc.shape == (1, 5, 3)
+
+    return
