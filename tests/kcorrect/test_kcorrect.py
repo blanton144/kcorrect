@@ -591,3 +591,20 @@ def test_fit_coeffs_mc_shapes():
         assert maggies_mc.shape == (1, 5, 3)
 
     return
+
+
+def test_absmag_mc_responses_out():
+    """Test absmag_mc when responses_out differs in length from responses"""
+    kc = kcorrect.kcorrect.Kcorrect(responses=UGRIZ,
+                                    responses_out=['bessell_B', 'bessell_V'],
+                                    responses_map=['sdss_g0', 'sdss_r0'],
+                                    redshift_range=[0., 0.3], nredshift=100)
+    (coeffs, coeffs_mc,
+     maggies_mc) = kc.fit_coeffs(redshift=[0.1, 0.15],
+                                 maggies=[UGRIZ_MAGGIES] * 2,
+                                 ivar=[UGRIZ_IVAR] * 2, mc=3)
+    absmag_mc = kc.absmag_mc(redshift=[0.1, 0.15], maggies_mc=maggies_mc,
+                             ivar=[UGRIZ_IVAR] * 2, coeffs_mc=coeffs_mc)
+    assert absmag_mc.shape == (2, 2, 3)
+
+    return
