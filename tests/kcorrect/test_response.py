@@ -150,3 +150,18 @@ def test_lambda_eff_within_band():
     assert np.abs(f['cfht_megacam_z'].lambda_eff - 8820.) < 5.
 
     return
+
+
+def test_narrow_response():
+    """Test response falling between two samples of the spectrum"""
+    r = kcorrect.response.Response(wave=np.linspace(6560., 6570., 11),
+                                   response=np.append(np.append(0., np.ones(9)), 0.))
+    wave = np.arange(3000., 10001., 100.)
+    maggies = r.project(wave=wave, flux=kcorrect.utils.sed_ab(wave))
+    assert np.abs(maggies - 1.) < 1.e-3
+
+    wave = np.arange(7000., 10001., 100.)
+    maggies = r.project(wave=wave, flux=kcorrect.utils.sed_ab(wave))
+    assert maggies == 0.
+
+    return
