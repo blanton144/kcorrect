@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 import kcorrect.utils
 
@@ -36,5 +37,15 @@ def test_sdss_asinh_to_maggies_missing():
     maggies_only = kcorrect.utils.sdss_asinh_to_maggies(mag=mag)
     assert np.all(np.isfinite(maggies_only))
     assert maggies_only[0] == 0.
+
+    return
+
+
+def test_bad_shapes():
+    """Test that bad input shapes are reported"""
+    with pytest.raises(ValueError):
+        kcorrect.utils.sdss_asinh_to_maggies(mag=np.ones(4))
+    with pytest.raises(ValueError):
+        kcorrect.utils.sdss_ab_correct(maggies=np.ones(4))
 
     return
