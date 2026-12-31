@@ -192,17 +192,28 @@ class Fitter(object):
 """
         default_zeros = np.zeros(self.templates.nsed, dtype=np.float32)
 
+        # scipy.optimize.nnls() in SciPy 1.12 to 1.14 fails for a single data point,
+        # so in that case add a second one with zero weight
+        nbands = len(maggies)
+        if(nbands == 1):
+            maggies = np.append(maggies, np.float32(0.))
+            ivar = np.append(ivar, np.float32(0.))
+
         inverr = np.sqrt(ivar)
         inverr_matrix = np.transpose(np.tile(inverr, (self.templates.nsed, 1)))
         try:
-            A = inverr_matrix * self.Amatrix(redshift)
+            A = inverr_matrix * self.Amatrix(redshift)  # broadcasts if 1 band
         except ValueError:
             if(mc == 0):
                 return(default_zeros)
             else:
                 coeffs_mc = np.zeros((self.templates.nsed, mc),
                                      dtype=np.float32)
-                return(default_zeros, coeffs_mc)
+                maggies_mc = np.zeros((nbands, mc), dtype=np.float32)
+                return(default_zeros, coeffs_mc, maggies_mc)
+
+        # Values without any weight can be anything, including NaN
+        maggies = np.where(ivar == 0., np.float32(0.), maggies)
         b = maggies * inverr
 
         try:
@@ -229,10 +240,10 @@ class Fitter(object):
                                                          maxiter=A.shape[1] * 100)
                 coeffs_mc[:, imc] = tmp_coeffs_mc
 
-            return(coeffs, coeffs_mc, maggies_mc)
+            return(coeffs, coeffs_mc, maggies_mc[:nbands, :])
 
     def _process_inputs(self, redshift=None, maggies=None, ivar=None,
-                        coeffs=None):
+                        coeffs=None, ab=False):
         """Returns whether input should be an array, and casts everything right
 
         Parameters
@@ -249,6 +260,9 @@ class Fitter(object):
 
         coeffs : a quantity or ndarray, or None
             input coeffs
+
+        ab : bool
+            if True, input maggies and ivar are already AB (do not call to_ab())
 
         Returns
         -------
@@ -342,7 +356,7 @@ class Fitter(object):
                 if(coeffs.shape[0] != self.templates.nsed):
                     raise ValueError("ivar must have values for each band")
 
-        if(self.abcorrect):
+        if(self.abcorrect & (not ab)):
             if(maggies is not None):
                 if(ivar is not None):
                     maggies, ivar = self.to_ab(maggies=maggies, ivar=ivar)
@@ -409,21 +423,21 @@ class Fitter(object):
 
         # Call single
         if(n == 1):
+            maggies = maggies.reshape(len(self.responses))
+            ivar = ivar.reshape(len(self.responses))
             if(mc == 0):
                 coeffs = self._fit_coeffs(redshift=np.squeeze(redshift),
-                                          maggies=np.squeeze(maggies),
-                                          ivar=np.squeeze(ivar),
-                                          mc=mc)
+                                          maggies=maggies, ivar=ivar, mc=mc)
             else:
                 coeffs, coeffs_mc, maggies_mc = self._fit_coeffs(redshift=np.squeeze(redshift),
-                                                                 maggies=np.squeeze(maggies),
-                                                                 ivar=np.squeeze(ivar),
+                                                                 maggies=maggies,
+                                                                 ivar=ivar,
                                                                  mc=mc)
             if(array):
-                coeffs = coeffs.reshape(1, len(coeffs))
+                coeffs = coeffs.reshape(1, self.templates.nsed)
                 if(mc > 0):
-                    coeffs_mc = coeffs_mc.reshape(1, len(coeffs), mc)
-                    maggies_mc = maggies_mc.reshape(1, len(maggies), mc)
+                    coeffs_mc = coeffs_mc.reshape(1, self.templates.nsed, mc)
+                    maggies_mc = maggies_mc.reshape(1, len(self.responses), mc)
 
             if(mc > 0):
                 return(coeffs, coeffs_mc, maggies_mc)

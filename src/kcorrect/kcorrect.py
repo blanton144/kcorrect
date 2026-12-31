@@ -6,6 +6,7 @@
 
 
 import os
+import re
 
 import astropy.cosmology
 import astropy.io.fits as fits
@@ -15,6 +16,57 @@ import numpy as np
 import kcorrect
 import kcorrect.fitter
 import kcorrect.template
+import kcorrect.utils
+
+
+def _sdss_responses_to_ab(responses=None, maggies=None, ivar=None):
+    """Apply SDSS AB corrections to the SDSS ugriz responses in a list
+
+    Parameters
+    ----------
+
+    responses : list of str
+        [Nr] names of responses
+
+    maggies : ndarray of np.float32
+        [N, Nr] or [Nr] fluxes (not altered)
+
+    ivar : ndarray of np.float32
+        [N, Nr] or [Nr] inverse variances (optional, not altered)
+
+    Returns
+    -------
+
+    ab_maggies : ndarray of np.float32
+        fluxes converted to AB
+
+    ab_ivar : ndarray of np.float32
+        inverse variances converted to AB (if ivar input)
+
+    Notes
+    -----
+
+    SDSS responses are recognized by name (e.g. 'sdss_r0'), so they can
+    be in any order; other responses are left alone.
+"""
+    factors, inverse = kcorrect.utils.sdss_ab_correct(maggies=np.ones(5),
+                                                      ivar=np.ones(5))
+    ab_maggies = np.array(maggies, dtype=np.float32)
+    if(ivar is not None):
+        ab_ivar = np.array(ivar, dtype=np.float32)
+
+    for i, response in enumerate(responses):
+        m = re.match('^sdss_([ugriz])[0-9]$', response)
+        if(m is not None):
+            iband = 'ugriz'.index(m.group(1))
+            ab_maggies[..., i] = ab_maggies[..., i] * factors[iband]
+            if(ivar is not None):
+                ab_ivar[..., i] = ab_ivar[..., i] * inverse[iband]
+
+    if(ivar is not None):
+        return(ab_maggies, ab_ivar)
+    else:
+        return(ab_maggies)
 
 
 class Kcorrect(kcorrect.fitter.Fitter):
@@ -255,6 +307,7 @@ class Kcorrect(kcorrect.fitter.Fitter):
             (array, n, distance, d1, d2,
              d3) = self._process_inputs(redshift=distance, coeffs=coeffs)
             dfactor = (distance / 1.e-5)**2  # factor relative to 10 pc
+            dm = 2.5 * np.log10(dfactor)
         else:
             dm = self.cosmo.distmod(redshift).to_value(astropy.units.mag)
             dfactor = 10.**(0.4 * dm)
@@ -299,14 +352,30 @@ class Kcorrect(kcorrect.fitter.Fitter):
                                               band_shift=band_shift)
 
         for ir, response in enumerate(self.responses_out):
-            solar = 10.**(- 0.4 * (f[response].solar_magnitude + dm))
+            if(band_shift == 0.):
+                if(f[response].solar_magnitude is None):
+                    solar_maggies = 1.
+                else:
+                    solar_maggies = 10.**(- 0.4 * f[response].solar_magnitude)
+            else:
+                # Use the Sun through the same shifted bandpass
+                solar_maggies = 0.
+                if(f[response].solar_sed is not None):
+                    sun = kcorrect.template.SED(wave=f[response].solar_sed.restframe_wave,
+                                                flux=f[response].solar_sed.restframe_flux)
+                    sun.set_redshift(redshift=band_shift)
+                    solar_maggies = f[response].project(sed=sun) / (1. + band_shift)
+                if(solar_maggies <= 0.):
+                    solar_maggies = 1.
+            solar = solar_maggies * 10.**(- 0.4 * dm)
             rmaggies_solar[..., ir] = rmaggies_solar[..., ir] / solar
 
         mtol = np.zeros(rmaggies_solar.shape, dtype=np.float32)
         ok = rmaggies_solar > 0.
         if(array):
             mtol[ok] = (np.outer(mremain,
-                                 np.ones(len(self.responses), dtype=np.float32))[ok] /
+                                 np.ones(len(self.responses_out),
+                                         dtype=np.float32))[ok] /
                         rmaggies_solar[ok])
         else:
             mtol[ok] = mremain / rmaggies_solar[ok]
@@ -468,7 +537,7 @@ class Kcorrect(kcorrect.fitter.Fitter):
 
     def absmag(self, maggies=None, ivar=None, redshift=None, coeffs=None,
                band_shift=0., distance=None, reconstruct=False, limit=False,
-               kcorrect=False):
+               kcorrect=False, ab=False):
         """Return absolute magnitude in output bands
 
         Parameters
@@ -500,6 +569,10 @@ class Kcorrect(kcorrect.fitter.Fitter):
 
         kcorrect : bool
             if set, return kcorrect
+
+        ab : bool
+            if set, maggies and ivar are already AB, so do not call to_ab()
+            on them even if abcorrect is True
 
         Returns
         -------
@@ -545,7 +618,7 @@ class Kcorrect(kcorrect.fitter.Fitter):
 """
         (array, n, redshift, maggies, ivar,
          coeffs) = self._process_inputs(redshift=redshift, maggies=maggies,
-                                        ivar=ivar, coeffs=coeffs)
+                                        ivar=ivar, coeffs=coeffs, ab=ab)
 
         if(distance is not None):
             (array, n, distance, d1, d2,
@@ -578,8 +651,13 @@ class Kcorrect(kcorrect.fitter.Fitter):
 
         absmag[bd] = - 9999.
 
+        # There is no K-correction if all coefficients are zero
+        zero = coeffs.sum(axis=-1) <= 0.
+        absmag[zero, ...] = - 9999.
+
         if(reconstruct):
-            omaggies = self.reconstruct_out(redshift=redshift, coeffs=coeffs,
+            # Rest-frame maggies in output bands (i.e. no K-correction needed)
+            omaggies = self.reconstruct_out(redshift=0. * redshift, coeffs=coeffs,
                                             band_shift=band_shift)
             gd = np.where(omaggies > 0.)
             bd = np.where(omaggies <= 0.)
@@ -587,9 +665,9 @@ class Kcorrect(kcorrect.fitter.Fitter):
             omags[gd] = - 2.5 * np.log10(omaggies[gd])
             absmag_reconstruct = np.zeros(omaggies.shape, dtype=np.float32) - 9999.
             if(array):
-                absmag_reconstruct[gd] = omags[gd] - dm[gd] - k[gd]
+                absmag_reconstruct[gd] = omags[gd] - dm[gd]
             else:
-                absmag_reconstruct[gd] = omags[gd] - dm - k[gd]
+                absmag_reconstruct[gd] = omags[gd] - dm
             absmag_reconstruct[bd] = - 9999.
 
         if(limit):
@@ -605,6 +683,7 @@ class Kcorrect(kcorrect.fitter.Fitter):
             else:
                 absmag_limit[gd] = lmags[gd] - dm - k[gd]
             absmag_limit[bd] = - 9999.
+            absmag_limit[zero, ...] = - 9999.
 
         return_list = [absmag]
         if(reconstruct):
@@ -666,17 +745,22 @@ class Kcorrect(kcorrect.fitter.Fitter):
         -----
 
         Relies on multiple calls to kcorrect.kcorrect.Kcorrect.absmag() method.
+
+        maggies_mc should be as returned by fit_coeffs(), which means that they
+        are already AB maggies; to_ab() is not called on them again.
 """
         mc = coeffs_mc.shape[-1]
-        absmag_mc = np.zeros(maggies_mc.shape, dtype=np.float32)
+        shape = maggies_mc.shape[:-2] + (len(self.responses_out), mc)
+        absmag_mc = np.zeros(shape, dtype=np.float32)
         if(reconstruct):
-            absmag_reconstruct_mc = np.zeros(maggies_mc.shape, dtype=np.float32)
+            absmag_reconstruct_mc = np.zeros(shape, dtype=np.float32)
         if(kcorrect):
-            kcorrect_mc = np.zeros(maggies_mc.shape, dtype=np.float32)
+            kcorrect_mc = np.zeros(shape, dtype=np.float32)
         for imc in np.arange(mc, dtype=np.int32):
             out = self.absmag(redshift=redshift, maggies=maggies_mc[..., imc],
                               ivar=ivar, coeffs=coeffs_mc[..., imc], band_shift=band_shift,
-                              distance=distance, reconstruct=reconstruct, kcorrect=kcorrect)
+                              distance=distance, reconstruct=reconstruct, kcorrect=kcorrect,
+                              ab=True)
             if((reconstruct is False) & (kcorrect is False)):
                 absmag_mc[..., imc] = out
             else:
@@ -947,14 +1031,8 @@ class KcorrectSDSS(Kcorrect):
 
         fit_coeffs() and absmag() call this on their inputs if abcorrect is True.
 """
-        if(ivar is not None):
-            maggies, ivar = kcorrect.utils.sdss_ab_correct(maggies=maggies,
-                                                           ivar=ivar)
-            return(maggies, ivar)
-        else:
-            maggies = kcorrect.utils.sdss_ab_correct(maggies=maggies,
-                                                     ivar=ivar)
-            return(maggies)
+        return(_sdss_responses_to_ab(responses=self.responses,
+                                     maggies=maggies, ivar=ivar))
 
     def fit_coeffs_asinh(self, redshift=None, mag=None, mag_err=None,
                          extinction=None):
@@ -1143,15 +1221,5 @@ class KcorrectGST(Kcorrect):
 
         fit_coeffs() and absmag() call this on their inputs if abcorrect is True.
 """
-        if(ivar is not None):
-            (smaggies,
-             sivar) = kcorrect.utils.sdss_ab_correct(maggies=maggies[..., 2:7],
-                                                     ivar=ivar[..., 2:7])
-            maggies[..., 2:7] = smaggies
-            ivar[..., 2:7] = sivar
-            return(maggies, ivar)
-        else:
-            smaggies = kcorrect.utils.sdss_ab_correct(maggies=maggies[..., 2:7],
-                                                      ivar=ivar[..., 2:7])
-            maggies[..., 2:7] = smaggies
-            return(maggies)
+        return(_sdss_responses_to_ab(responses=self.responses,
+                                     maggies=maggies, ivar=ivar))
