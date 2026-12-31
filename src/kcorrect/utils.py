@@ -158,16 +158,16 @@ def sdss_ab_correct(maggies=None, ivar=None,
         ivar = np.float32(ivar)
 
         if(maggies.shape != ivar.shape):
-            raise("maggies and ivar must be the same shape")
+            raise ValueError("maggies and ivar must be the same shape")
 
     abfix = np.array(abfix, dtype=np.float32)
     if(abfix.shape != (5,)):
-        raise("abfix must have 5 values")
+        raise ValueError("abfix must have 5 values")
     abfac = 10.**(- 0.4 * abfix)
 
     if(maggies.ndim == 1):
         if(maggies.size != 5):
-            raise("sdss_ab_correct expects 5 SDSS maggies values (ugriz)")
+            raise ValueError("sdss_ab_correct expects 5 SDSS maggies values (ugriz)")
         ab_maggies = maggies * abfac
         if(ivar is not None):
             ab_ivar = ivar / abfac**2
@@ -217,10 +217,10 @@ def error_floor(floor=None, maggies=None, ivar=None):
         array = True
 
     if(maggies.shape[-1] != floor.shape[0]):
-        raise("floor must have same number of responses as maggies")
+        raise ValueError("floor must have same number of responses as maggies")
 
     if(maggies.shape != ivar.shape):
-        raise("maggies and ivar must be same shape")
+        raise ValueError("maggies and ivar must be same shape")
 
     if(array):
         for i in np.arange(floor.size):
@@ -272,23 +272,26 @@ def sdss_asinh_to_maggies(mag=None, mag_err=None, extinction=None):
     Does not apply AB corrections.
 
     If mag_err is None on input, only maggies is returned.
+
+    Where mag is -9999 or mag_err is not positive (as for missing values in
+    SDSS catalogs), maggies and ivar are set to zero.
 """
     mag = np.float32(mag)
 
     if(mag_err is not None):
         mag_err = np.float32(mag_err)
         if(mag.shape != mag_err.shape):
-            raise("mag and mag_err must be the same shape")
+            raise ValueError("mag and mag_err must be the same shape")
 
     if(extinction is not None):
         extinction = np.float32(extinction)
         if(mag.shape != extinction.shape):
-            raise("mag and extinction must be the same shape")
+            raise ValueError("mag and extinction must be the same shape")
     else:
         extinction = np.zeros(mag.shape, dtype=np.float32)
 
     if(mag.shape[-1] != 5):
-        raise("mag must have 5 values per object")
+        raise ValueError("mag must have 5 values per object")
 
     b0 = np.array([1.4e-10, 0.9e-10, 1.2e-10, 1.8e-10, 7.4e-10],
                   dtype=np.float32)
@@ -300,6 +303,9 @@ def sdss_asinh_to_maggies(mag=None, mag_err=None, extinction=None):
                                                   * mag[..., k]))
         maggies[..., k] = (maggies[..., k] * 10.**(0.4 * extinction[..., k]))
 
+    bad_mag = (mag == - 9999.) | (~ np.isfinite(mag))
+    maggies[bad_mag] = 0.
+
     if(mag_err is not None):
         maggies_ivar = np.zeros(mag.shape, dtype=np.float32)
         for k in np.arange(5, dtype=int):
@@ -307,7 +313,13 @@ def sdss_asinh_to_maggies(mag=None, mag_err=None, extinction=None):
                                                 - (0.4 * np.log(10.) *
                                                    mag[..., k])) *
                            0.4 * np.log(10.) * mag_err[..., k])
+            maggies_err = maggies_err * 10.**(0.4 * extinction[..., k])
             maggies_ivar[..., k] = 1. / maggies_err**2
+
+        # Bad or missing values (SDSS uses -9999 or -1000) get zero weight
+        bad = bad_mag | (mag_err <= 0.) | (~ np.isfinite(mag_err))
+        maggies[bad] = 0.
+        maggies_ivar[bad] = 0.
 
     if(mag_err is None):
         return(maggies)

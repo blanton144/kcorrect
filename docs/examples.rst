@@ -83,8 +83,7 @@ The code returns:
 
 for those bands for which the observed maggies are positive and have a
 positive inverse variance.  For other bands, the returned
-absolute magnitude is determined using the reconstructed maggies (see
-next section).
+absolute magnitude is ``-9999``.
 
 .. code::
 
@@ -210,7 +209,7 @@ object, which by default is the ``Planck18`` cosmology from
    derived = kc.derived(redshift=redshift, coeffs=coeffs)
 
    # This has one entry per object
-   stellar_mass = derived['mtol']
+   stellar_mass = derived['mremain']
 
    # This has one entry per object per output bandpass
    mtol = derived['mtol']

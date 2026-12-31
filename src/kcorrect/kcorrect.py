@@ -729,7 +729,7 @@ class Kcorrect(kcorrect.fitter.Fitter):
         
         hdul = fits.open(filename, mode='update')
         data_dtype = np.dtype([('nredshift', np.int32),
-                               ('redshift_range', np.int32, 2),
+                               ('redshift_range', np.float32, 2),
                                ('abcorrect', bool)])
         data = np.zeros(1, dtype=data_dtype)
         data['nredshift'] = self.nredshift
@@ -740,19 +740,19 @@ class Kcorrect(kcorrect.fitter.Fitter):
         hdu = fits.ImageHDU(self.redshifts, name='REDSHIFTS')
         hdul.append(hdu)
 
-        responses_dtype = np.dtype([('responses', np.compat.unicode, 200)])
+        responses_dtype = np.dtype([('responses', np.str_, 200)])
         responses = np.zeros(len(self.responses), dtype=responses_dtype)
         responses['responses'] = np.array(self.responses)
         hdu = fits.BinTableHDU(responses, name='RESPONSES')
         hdul.append(hdu)
 
-        responses_dtype = np.dtype([('responses_out', np.compat.unicode, 200)])
+        responses_dtype = np.dtype([('responses_out', np.str_, 200)])
         responses_out = np.zeros(len(self.responses_out), dtype=responses_dtype)
         responses_out['responses_out'] = np.array(self.responses_out)
         hdu = fits.BinTableHDU(responses_out, name='RESPONSES_OUT')
         hdul.append(hdu)
 
-        responses_dtype = np.dtype([('responses_map', np.compat.unicode, 200)])
+        responses_dtype = np.dtype([('responses_map', np.str_, 200)])
         responses_map = np.zeros(len(self.responses_map), dtype=responses_dtype)
         responses_map['responses_map'] = np.array(self.responses_map)
         hdu = fits.BinTableHDU(responses_map, name='RESPONSES_MAP')
@@ -782,15 +782,19 @@ class Kcorrect(kcorrect.fitter.Fitter):
         -----
 
         Expects format of tofits() output.
+
+        The file does not record the class, so an object written by
+        KcorrectSDSS or KcorrectGST needs to be read with the same class
+        in order for its to_ab() method to be used.
 """
         self.templates = kcorrect.template.Template(filename=filename)
 
         hdul = fits.open(filename)
 
         data = hdul['DATA'].data
-        self.nredshift = data['nredshift']
-        self.redshift_range = data['redshift_range']
-        self.abcorrect = data['abcorrect']
+        self.nredshift = int(data['nredshift'][0])
+        self.redshift_range = np.float32(data['redshift_range'][0])
+        self.abcorrect = bool(data['abcorrect'][0])
 
         self.redshifts = hdul['REDSHIFTS'].data
         self.responses = list(hdul['RESPONSES'].data['responses'])
@@ -798,7 +802,7 @@ class Kcorrect(kcorrect.fitter.Fitter):
         self.responses_out = list(hdul['RESPONSES_OUT'].data['responses_out'])
 
         f = kcorrect.response.ResponseDict()
-        for response in self.responses:
+        for response in self.responses + self.responses_out:
             f.load_response(response)
 
         A = hdul['A'].data
@@ -840,6 +844,9 @@ class KcorrectSDSS(Kcorrect):
 
     cosmo : astropy.cosmology.FLRW-like object
         object with distmod() method (default Planck18)
+
+    filename : str
+        input file to define object, from tofits() (overrides all but cosmo)
 
     Attributes
     ----------
@@ -897,7 +904,7 @@ class KcorrectSDSS(Kcorrect):
                                   'sdss_z0'], templates=None,
                  responses_out=None, responses_map=None,
                  redshift_range=[0., 2.], nredshift=4000,
-                 abcorrect=True, cosmo=None):
+                 abcorrect=True, cosmo=None, filename=None):
 
         # Initatialize using Kcorrect initialization
         super().__init__(responses=responses, templates=templates,
@@ -905,7 +912,7 @@ class KcorrectSDSS(Kcorrect):
                          responses_out=responses_out,
                          responses_map=responses_map,
                          nredshift=nredshift, abcorrect=abcorrect,
-                         cosmo=cosmo)
+                         cosmo=cosmo, filename=filename)
         return
 
     def to_ab(self, maggies=None, ivar=None):
@@ -1035,6 +1042,9 @@ class KcorrectGST(Kcorrect):
     cosmo : astropy.cosmology.FLRW-like object
         object with distmod() method (default Planck18)
 
+    filename : str
+        input file to define object, from tofits() (overrides all but cosmo)
+
     Attributes
     ----------
 
@@ -1091,7 +1101,7 @@ class KcorrectGST(Kcorrect):
                                   'twomass_H', 'twomass_Ks'],
                  templates=None, responses_out=None, responses_map=None,
                  redshift_range=[0., 2.], nredshift=4000,
-                 abcorrect=False, cosmo=None):
+                 abcorrect=False, cosmo=None, filename=None):
 
         # Initatialize using Kcorrect initialization
         super().__init__(responses=responses, templates=templates,
@@ -1099,7 +1109,7 @@ class KcorrectGST(Kcorrect):
                          responses_out=responses_out,
                          responses_map=responses_map,
                          nredshift=nredshift, abcorrect=abcorrect,
-                         cosmo=cosmo)
+                         cosmo=cosmo, filename=filename)
         return
 
     def to_ab(self, maggies=None, ivar=None):
