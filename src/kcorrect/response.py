@@ -54,10 +54,13 @@ def all_responses(response_dir=os.path.join(kcorrect.KCORRECT_DIR, 'data',
     there is no guarantee that the response files in the specified
     directory are valid!
 
-    If check_validity is True, the responses are also loaded into the
-    ResponseDict() singleton.
+    If check_validity is True, and response_dir is the default directory,
+    the responses are also loaded into the ResponseDict() singleton.
 """
     rdir = os.path.join(response_dir)
+    default_dir = (os.path.abspath(rdir) ==
+                   os.path.abspath(os.path.join(kcorrect.KCORRECT_DIR,
+                                                'data', 'responses')))
     files = os.listdir(rdir)
     responses = []
     f = ResponseDict()
@@ -69,12 +72,66 @@ def all_responses(response_dir=os.path.join(kcorrect.KCORRECT_DIR, 'data',
                 valid = True
                 if(check_validity):
                     try:
-                        f.load_response(response)
-                    except:
+                        Response(filename=os.path.abspath(os.path.join(rdir, filename)))
+                        if(default_dir):
+                            f.load_response(response)
+                    except Exception:
                         valid = False
                 if(valid):
                     responses.append(response)
     return(responses)
+
+
+def _fill_infrared(wave=None, flux=None, wavemin=25000., ratio=1.01):
+    """Fill in the sparse infrared sampling of a Basel stellar spectrum
+
+    Parameters
+    ----------
+
+    wave : ndarray of np.float32
+        [nwave] wavelength grid in Angstroms
+
+    flux : ndarray of np.float32
+        [1, nwave] flux in erg/cm^2/s/A
+
+    wavemin : float
+        only fill in at wavelengths larger than this (Angstroms)
+
+    ratio : float
+        largest ratio allowed between successive wavelengths
+
+    Returns
+    -------
+
+    wave : ndarray of np.float32
+        [nwave_new] wavelength grid in Angstroms
+
+    flux : ndarray of np.float32
+        [1, nwave_new] flux in erg/cm^2/s/A
+
+    Notes
+    -----
+
+    The Basel models jump from 10 to 20 to 40 microns (and so on to 160
+    microns), where the flux drops as about wave^-4. A cubic interpolation
+    across those gaps oscillates by large factors, so add samples
+    using a power law between each pair of points.
+"""
+    new_wave = [wave[:1]]
+    for low, high in zip(wave[:-1], wave[1:]):
+        if((low >= wavemin) & (high / low > ratio)):
+            nfill = int(np.ceil(np.log(high / low) / np.log(ratio)))
+            new_wave.append(np.geomspace(low, high, nfill + 1)[1:-1])
+        new_wave.append(np.array([high]))
+    new_wave = np.unique(np.float32(np.concatenate(new_wave)))
+
+    new_flux = np.interp(new_wave, wave, flux[0, :])
+    infrared = new_wave >= wavemin
+    new_flux[infrared] = np.exp(np.interp(np.log(new_wave[infrared]),
+                                          np.log(wave[wave >= wavemin]),
+                                          np.log(flux[0, wave >= wavemin])))
+
+    return(new_wave, np.float32(new_flux).reshape(1, len(new_wave)))
 
 
 # Class to define a singleton
@@ -374,12 +431,16 @@ class Response(object):
         keep = (sed_wave >= self.wave[0]) & (sed_wave <= self.wave[-1])
         ikeep = np.where(keep)[0]
         if(len(ikeep) == 0):
-            return(0.)
-
-        if(ikeep[0] > 0):
-            keep[ikeep[0] - 1] = 1
-        if(ikeep[-1] < len(sed_wave) - 1):
-            keep[ikeep[-1] + 1] = 1
+            # Either there is no overlap at all, or the whole bandpass falls
+            # between two SED samples; in the latter case just use the
+            # response wavelengths
+            if((sed_wave[-1] < self.wave[0]) | (sed_wave[0] > self.wave[-1])):
+                return(0.)
+        else:
+            if(ikeep[0] > 0):
+                keep[ikeep[0] - 1] = 1
+            if(ikeep[-1] < len(sed_wave) - 1):
+                keep[ikeep[-1] + 1] = 1
 
         # Find full grid of wavelengths for integration
         integrate_wave = np.unique(np.append(sed_wave[keep], self.wave))
@@ -392,17 +453,17 @@ class Response(object):
         numer = np.zeros(nsed, dtype=np.float32)
         if(nsed == 1):
             integrand_numer = integrate_sed * integrate_response * integrate_wave
-            numer = integrate.trapezoid(integrate_wave, np.squeeze(integrand_numer))
+            numer = integrate.trapezoid(np.squeeze(integrand_numer), integrate_wave)
         else:
             for ised in np.arange(nsed, dtype=int):
                 integrand_numer = integrate_sed[ised, :] * integrate_response * integrate_wave
-                numer[ised] = integrate.trapezoid(integrate_wave,
-                                                  np.squeeze(integrand_numer))
+                numer[ised] = integrate.trapezoid(np.squeeze(integrand_numer),
+                                                  integrate_wave)
 
         # Perform integration for denominator
         integrand_denom = (kcorrect.utils.sed_ab(integrate_wave) *
                            integrate_response * integrate_wave)
-        denom = integrate.trapezoid(integrate_wave, integrand_denom)
+        denom = integrate.trapezoid(integrand_denom, integrate_wave)
 
         # AB maggies are projection of SED onto response divided by same
         # projection for the AB source.
@@ -424,11 +485,11 @@ class Response(object):
 
         # Perform integration for numerator
         integrand_numer = np.log(wave) * response / wave
-        numer = integrate.trapezoid(wave, integrand_numer)
+        numer = integrate.trapezoid(integrand_numer, wave)
 
         # Perform integration for denominator
         integrand_denom = response / wave
-        denom = integrate.trapezoid(wave, integrand_denom)
+        denom = integrate.trapezoid(integrand_denom, wave)
 
         # Set effective wavelength
         self.lambda_eff = np.exp(numer / denom)
@@ -504,6 +565,7 @@ class Response(object):
             for unit in range(flux.shape[0]):
                 flux[unit, :] = np.pi * 4. * flux * cspeed / wave**2
                 flux = flux * (radius / (10. * pctocm))**2
+            wave, flux = _fill_infrared(wave=wave, flux=flux)
             self.solar_sed = kcorrect.template.SED(wave=wave, flux=flux)
             self.solar_sed.info = info
 
@@ -541,6 +603,7 @@ class Response(object):
             for unit in range(flux.shape[0]):
                 flux[unit, :] = np.pi * 4. * flux * cspeed / wave**2
                 flux = flux * (radius / (dvega * pctocm))**2
+            wave, flux = _fill_infrared(wave=wave, flux=flux)
             self.vega_sed = kcorrect.template.SED(wave=wave, flux=flux)
             self.vega_sed.info = info
 
